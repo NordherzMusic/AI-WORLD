@@ -129,7 +129,7 @@
     </div>
   </div>
 
-  <script>
+   <script>
     const PROJECT_ID = "wykchwmzaaiggnylclhp";
     const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind5a2Nod216YWFpZ2dueWxjbGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NTY5NzUsImV4cCI6MjExMjQzMjk3NX0.r0XLd75R2yZVOUboIi9aQonUdRqsvRrKTk0krabkHL0";
     const BASE_URL = "https://" + PROJECT_ID + ".supabase.co";
@@ -245,13 +245,18 @@
           if (upAudio.ok && upCover.ok) {
             audioUrl = BASE_URL + "/storage/v1/object/public/songs/" + audioName;
             coverUrl = BASE_URL + "/storage/v1/object/public/songs/" + coverName;
-            await fetch(BASE_URL + "/rest/v1/tracks", {
+            const dbRes = await fetch(BASE_URL + "/rest/v1/tracks", {
               method: "POST",
-              headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": "application/json" },
+              headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "return=minimal" },
               body: JSON.stringify({ title: title, artist: artist, genre: genre, production_type: type, proof: proof, audio_url: audioUrl, cover_url: coverUrl, likes: 0, plays: 0 })
             });
+            if (!dbRes.ok) {
+              alert("Datenbank-Fehler: " + await dbRes.text());
+            }
+          } else {
+            alert("Speicher-Fehler: Audio=" + upAudio.status + " (" + await upAudio.text() + ") | Cover=" + upCover.status);
           }
-        } catch (err) { console.error(err); }
+        } catch (err) { alert("Verbindungsfehler: " + err.message); }
       }
 
       tracks.unshift({ id: Date.now(), title: title, artist: artist, genre: genre, production_type: type, proof: proof, audio_url: audioUrl, cover_url: coverUrl, likes: 0, plays: 0 });
