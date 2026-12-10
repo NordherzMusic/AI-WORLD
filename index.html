@@ -113,103 +113,117 @@
     <audio id="audioPlayer"></audio>
   </footer>
 
-  <div id="uploadModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4">
-    <div class="bg-[#0e1525] border border-slate-700 rounded-2xl max-w-md w-full p-6">
-      <div class="flex justify-between mb-4">
-        <h3 class="text-lg font-bold text-white">Song auf <span class="text-cyan-400">AI World</span> hochladen</h3>
-        <button onclick="toggleUploadModal()" class="text-slate-400 text-xl">&times;</button>
+   <div id="uploadModal" class="modal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <h3 style="font-size:18px; font-weight:700;">Song auf <span class="cyan">AI World</span> einreichen</h3>
+        <button onclick="closeModal('uploadModal')" style="background:none; border:none; color:#94a3b8; font-size:22px; cursor:pointer;">&times;</button>
       </div>
-      <form onsubmit="addNewTrack(event)" class="space-y-3">
-        <input type="text" id="newTitle" required placeholder="Songtitel" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
-        <input type="text" id="newArtist" required placeholder="Künstlername (z. B. Nordherz Music)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
-        <div class="grid grid-cols-2 gap-2">
-          <select id="newType" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
-            <option value="Hybrid">🎛️ Hybrid-Musik</option>
-            <option value="Pure KI">🤖 Pure KI</option>
+      <form onsubmit="handleUpload(event)">
+        <div class="form-group"><label>Songtitel *</label><input type="text" id="newTitle" required /></div>
+        <div class="form-group"><label>Künstlername *</label><input type="text" id="newArtist" required /></div>
+        <div class="form-group"><label>Genre *</label><input type="text" id="newGenre" required /></div>
+        <div class="form-group">
+          <label>Entstehung *</label>
+          <select id="newType" onchange="document.getElementById('proofGroup').style.display=this.value==='hybrid'?'block':'none'">
+            <option value="hybrid">Hybrid (Eigener Text, Vocals oder Beat + KI)</option>
+            <option value="full_ai">100 % KI-generiert (Max. 2 Uploads)</option>
           </select>
-          <input type="text" id="newGenre" required placeholder="Genre" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
-        <input type="file" id="newAudioFile" accept="audio/*" class="w-full text-xs text-slate-400" />
-        <label class="flex items-center gap-2 text-xs text-slate-400">
-          <input type="checkbox" required class="accent-cyan-400" /> Ich besitze die Rechte an diesem Track.
-        </label>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-bold text-sm">Veröffentlichen</button>
+        <div class="form-group" id="proofGroup"><label>Kurzer Nachweis für Hybrid *</label><input type="text" id="newProof" /></div>
+        <div class="form-group"><label>MP3-Datei auswählen *</label><input type="file" id="newAudioFile" accept="audio/*" required style="font-size:12px; color:#94a3b8;" /></div>
+        <div style="display:flex; gap:8px; margin:12px 0;"><input type="checkbox" required /><span style="font-size:11px; color:#94a3b8;">Ich besitze die Rechte an diesem Track.</span></div>
+        <button type="submit" id="submitBtn" class="btn-primary" style="width:100%;">Jetzt hochladen</button>
       </form>
     </div>
   </div>
 
   <script>
-    let tracks = [
-      { id: 1, title: "Feel like Home", artist: "Nordherz Music", type: "Hybrid", genre: "Emotional Pop", emoji: "🏠", color: "from-cyan-500 to-blue-700", audioUrl: "https://soundhelix.com" },
-      { id: 2, title: "Sturm aus dem Norden", artist: "Nordherz Music", type: "Hybrid", genre: "Nordic Battle Rap", emoji: "⚔️", color: "from-slate-700 to-cyan-900", audioUrl: "https://soundhelix.com" },
-      { id: 3, title: "Süßes Gift, leere Hülle", artist: "Karnoxx", type: "Pure KI", genre: "Street Dubstep", emoji: "🔥", color: "from-blue-600 to-indigo-900", audioUrl: "https://soundhelix.com" },
-      { id: 4, title: "Gut Feeling (Dubstep Edit)", artist: "Nordherz Music", type: "Hybrid", genre: "Melodic Dubstep", emoji: "🌊", color: "from-teal-500 to-cyan-800", audioUrl: "https://soundhelix.com" }
-    ];
-    let currentFilter = 'all', currentTrackIndex = -1;
-    const audio = document.getElementById('audioPlayer');
+    const SUPABASE_URL = "https://supabase.co";
+    const SUPABASE_KEY = "wykchwmzaaiggnylclhp";
 
-    function setFilter(f) {
-      currentFilter = f;
-      document.querySelectorAll('.filter-btn').forEach(b => {
-        b.className = b.dataset.filter === f ? 'filter-btn px-4 py-1.5 rounded-full text-xs font-bold bg-cyan-400 text-slate-950' : 'filter-btn px-4 py-1.5 rounded-full text-xs font-bold bg-slate-800 text-slate-300';
-      });
+    let db = SUPABASE_KEY !== "wykchwmzaaiggnylclhp" ? window.supabase.createClient(,https://supabase.co, wykchwmzaaiggnylclhp) : null;
+    let isAdmin = false, currentIdx = -1;
+    const audio = document.getElementById('audioPlayer');
+    let tracks = [
+      { id: 1, title: "Feel like Home", artist: "Nordherz Music", genre: "Emotional Pop", production_type: "hybrid", proof: "Eigener Text", emoji: "🏠", audio_url: "" },
+      { id: 2, title: "Sturm aus dem Norden", artist: "Nordherz Music", genre: "Nordic Battle Rap", production_type: "hybrid", proof: "Eigene Lyrics", emoji: "⚔️", audio_url: "" }
+    ];
+
+    async function loadTracks() {
+      if (db) {
+        const { data } = await db.from('tracks').select('*').order('created_at', { ascending: false });
+        if (data && data.length > 0) tracks = data;
+      }
       renderTracks();
     }
 
     function renderTracks() {
       const grid = document.getElementById('trackGrid');
       const q = document.getElementById('searchInput').value.toLowerCase();
-      const filtered = tracks.filter(t => (currentFilter === 'all' || t.type === currentFilter) && (t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.genre.toLowerCase().includes(q)));
+      const sorted = [...tracks].sort((a, b) => (a.production_type === 'hybrid' ? -1 : 1));
+      const filtered = sorted.filter(t => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.genre.toLowerCase().includes(q));
       document.getElementById('trackCount').innerText = `${filtered.length} Tracks`;
       grid.innerHTML = '';
       filtered.forEach(t => {
         const idx = tracks.findIndex(i => i.id === t.id);
         const card = document.createElement('div');
-        card.className = "bg-slate-900/70 hover:bg-slate-800 border border-slate-800 hover:border-cyan-400/50 rounded-2xl p-4 cursor-pointer transition";
+        card.className = "track-card";
         card.onclick = () => playTrack(idx);
-        card.innerHTML = `<div class="aspect-square rounded-xl bg-gradient-to-br ${t.color} flex items-center justify-center text-5xl mb-3">${t.emoji}</div><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300">${t.type}</span> <span class="text-[11px] text-slate-400 ml-1">${t.genre}</span><h4 class="font-bold text-white truncate mt-1">${t.title}</h4><p class="text-xs text-slate-400 truncate">${t.artist}</p>`;
+        const badge = isAdmin ? `<span class="admin-tag ${t.production_type==='hybrid'?'tag-hybrid':'tag-ai'}">${t.production_type==='hybrid'?'HYBRID':'100% KI'}</span>` : '';
+        card.innerHTML = `${badge}<div class="cover-box">${t.emoji||'🎵'}</div><span style="font-size:11px;color:#22d3ee;font-weight:600;">${t.genre}</span><h4 style="font-weight:700;color:#fff;margin-top:2px;">${t.title}</h4><p style="font-size:12px;color:#94a3b8;">${t.artist}</p>`;
         grid.appendChild(card);
       });
     }
 
+    function toggleAdminMode() {
+      if (isAdmin) { isAdmin = false; document.getElementById('adminToggleBtn').innerText = "🔒 Admin-Ansicht"; renderTracks(); return; }
+      if (prompt("Passwort:") === "nordherz2026") { isAdmin = true; document.getElementById('adminToggleBtn').innerText = "🔓 Admin aktiv"; renderTracks(); }
+    }
+
+    async function handleUpload(e) {
+      e.preventDefault();
+      const title = document.getElementById('newTitle').value.trim();
+      const artist = document.getElementById('newArtist').value.trim();
+      const genre = document.getElementById('newGenre').value.trim();
+      const type = document.getElementById('newType').value;
+      const proof = document.getElementById('newProof').value.trim();
+      const file = document.getElementById('newAudioFile').files[0];
+
+      if (type === 'full_ai' && tracks.filter(t => t.artist.toLowerCase() === artist.toLowerCase() && t.production_type === 'full_ai').length >= 2) {
+        alert("Limit erreicht! Maximal 2 vollgenerierte KI-Songs pro Künstler."); return;
+      }
+      const btn = document.getElementById('submitBtn');
+      btn.innerText = "Lädt hoch..."; btn.disabled = true;
+      let url = file ? URL.createObjectURL(file) : "";
+      if (db && file) {
+        const name = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
+        const { error } = await db.storage.from('songs').upload(name, file);
+        if (!error) {
+          url = db.storage.from('songs').getPublicUrl(name).data.publicUrl;
+          await db.from('tracks').insert([{ title, artist, genre, production_type: type, proof, audio_url: url }]);
+        }
+      }
+      tracks.unshift({ id: Date.now(), title, artist, genre, production_type: type, proof, emoji: '🎵', audio_url: url });
+      btn.innerText = "Jetzt hochladen"; btn.disabled = false; closeModal('uploadModal'); e.target.reset(); renderTracks();
+    }
+
     function playTrack(idx) {
-      if (currentTrackIndex === idx) { togglePlay(); return; }
-      currentTrackIndex = idx;
-      const t = tracks[idx];
+      if (currentIdx === idx) { togglePlay(); return; }
+      currentIdx = idx; const t = tracks[idx];
       document.getElementById('playerTitle').innerText = t.title;
       document.getElementById('playerArtist').innerText = t.artist;
-      document.getElementById('playerCover').innerText = t.emoji;
-      audio.src = t.audioUrl;
-      audio.play();
-      document.getElementById('playPauseBtn').innerText = '⏸';
+      if (t.audio_url) { audio.src = t.audio_url; audio.play(); document.getElementById('playPauseBtn').innerText = '⏸'; }
     }
-
-    function togglePlay() {
-      if (currentTrackIndex === -1) { playTrack(0); return; }
-      if (audio.paused) { audio.play(); document.getElementById('playPauseBtn').innerText = '⏸'; }
-      else { audio.pause(); document.getElementById('playPauseBtn').innerText = '▶'; }
-    }
-
-    function nextTrack() { playTrack((currentTrackIndex + 1) % tracks.length); }
-    function prevTrack() { playTrack((currentTrackIndex - 1 + tracks.length) % tracks.length); }
-    audio.addEventListener('timeupdate', () => {
-      if (audio.duration) {
-        document.getElementById('progressBar').value = (audio.currentTime / audio.duration) * 100;
-        document.getElementById('currentTime').innerText = Math.floor(audio.currentTime / 60) + ':' + ('0' + Math.floor(audio.currentTime % 60)).slice(-2);
-        document.getElementById('durationTime').innerText = Math.floor(audio.duration / 60) + ':' + ('0' + Math.floor(audio.duration % 60)).slice(-2);
-      }
-    });
+    function togglePlay() { if (currentIdx === -1) { playTrack(0); return; } audio.paused ? (audio.play(), document.getElementById('playPauseBtn').innerText='⏸') : (audio.pause(), document.getElementById('playPauseBtn').innerText='▶'); }
+    function nextTrack() { playTrack((currentIdx + 1) % tracks.length); }
+    function prevTrack() { playTrack((currentIdx - 1 + tracks.length) % tracks.length); }
+    audio.addEventListener('timeupdate', () => { if (audio.duration) { document.getElementById('progressBar').value = (audio.currentTime / audio.duration) * 100; document.getElementById('currentTime').innerText = Math.floor(audio.currentTime/60)+':'+('0'+Math.floor(audio.currentTime%60)).slice(-2); document.getElementById('durationTime').innerText = Math.floor(audio.duration/60)+':'+('0'+Math.floor(audio.duration%60)).slice(-2); } });
     function seekAudio() { if (audio.duration) audio.currentTime = (document.getElementById('progressBar').value / 100) * audio.duration; }
     function changeVolume() { audio.volume = document.getElementById('volumeBar').value; }
-    function toggleUploadModal() { document.getElementById('uploadModal').classList.toggle('hidden'); document.getElementById('uploadModal').classList.toggle('flex'); }
-    function addNewTrack(e) {
-      e.preventDefault();
-      const f = document.getElementById('newAudioFile');
-      const url = (f.files && f.files[0]) ? URL.createObjectURL(f.files[0]) : "https://soundhelix.com";
-      tracks.unshift({ id: Date.now(), title: document.getElementById('newTitle').value, artist: document.getElementById('newArtist').value, type: document.getElementById('newType').value, genre: document.getElementById('newGenre').value, emoji: '🎵', color: "from-cyan-400 to-blue-700", audioUrl: url });
-      toggleUploadModal(); e.target.reset(); renderTracks(); playTrack(0);
-    }
-    renderTracks();
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    loadTracks();
   </script>
 </body>
 </html>
