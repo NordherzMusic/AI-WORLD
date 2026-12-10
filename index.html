@@ -171,7 +171,7 @@
       if (prompt("Passwort:") === "nordherz2026") { isAdmin = true; document.getElementById('adminToggleBtn').innerText = "🔓 Admin aktiv"; renderTracks(); }
     }
 
-    async function handleUpload(e) {
+    async function handleUpload(e) {closeUpload();
       e.preventDefault();
       const title = document.getElementById('newTitle').value.trim();
       const artist = document.getElementById('newArtist').value.trim();
