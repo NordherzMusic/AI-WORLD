@@ -103,7 +103,7 @@
     </div>
     <audio id="audioPlayer"></audio>
   </footer>
-  <div id="aiWorldModal" class="modal-overlay">
+   <div id="aiWorldModal" class="modal-overlay">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
         <h3 style="font-size:18px; font-weight:700;">Song auf <span class="cyan">AI World</span> einreichen</h3>
@@ -122,14 +122,44 @@
         </div>
         <div class="form-group" id="proofGroup"><label>Kurzer Nachweis für Hybrid *</label><input type="text" id="newProof" /></div>
         <div class="form-group"><label>Eigenes Cover-Bild (JPG / PNG) *</label><input type="file" id="newCoverFile" accept="image/*" required style="font-size:12px; color:#94a3b8;" /></div>
-        <div class="form-group"><label>MP3-Datei auswählen *</label><input type="file" id="newAudioFile" accept="audio/*" required style="font-size:12px; color:#94a3b8;" /></div>
+        
+        <div class="form-group">
+          <label>Wie möchtest du den Song bereitstellen? *</label>
+          <select id="sourceMode" onchange="toggleSourceMode()">
+            <option value="file">🎵 Audio-Datei hochladen (MP3 / WAV, max. 50 MB)</option>
+            <option value="suno">🔗 Suno-Songlink einfügen (0 MB Speicherverbrauch)</option>
+          </select>
+        </div>
+
+        <div class="form-group" id="fileGroup">
+          <label>Audio-Datei (MP3 oder WAV) *</label>
+          <input type="file" id="newAudioFile" accept="audio/*" style="font-size:12px; color:#94a3b8;" />
+        </div>
+
+        <div class="form-group" id="sunoGroup" style="display:none;">
+          <label>Suno-Link einfügen (z. B. https://suno.com...) *</label>
+          <input type="text" id="newSunoUrl" placeholder="https://suno.com..." />
+        </div>
+
         <div style="display:flex; gap:8px; margin:12px 0;"><input type="checkbox" required /><span style="font-size:11px; color:#94a3b8;">Ich besitze die Rechte an Song und Cover-Bild.</span></div>
         <button type="submit" id="submitBtn" class="btn-primary" style="width:100%;">Jetzt hochladen</button>
       </form>
     </div>
   </div>
 
-   <script>
+  <!-- Suno Mini-Player Fenster (falls ein Suno-Link abgespielt wird) -->
+  <div id="sunoModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:480px; text-align:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 id="sunoModalTitle" style="font-size:16px; font-weight:700; color:#22d3ee;">Suno Track</h3>
+        <button type="button" onclick="closeSuno()" style="background:none; border:none; color:#94a3b8; font-size:24px; cursor:pointer;">&times;</button>
+      </div>
+      <div id="sunoEmbedContainer" style="margin-bottom:14px; border-radius:12px; overflow:hidden; background:#090d16;"></div>
+      <a id="sunoDirectLink" href="#" target="_blank" rel="noopener" class="btn-primary" style="display:inline-block; text-decoration:none; font-size:13px;">Direkt auf Suno öffnen ↗</a>
+    </div>
+  </div>
+
+  <script>
     const PROJECT_ID = "wykchwmzaaiggnylclhp";
     const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind5a2Nod216YWFpZ2dueWxjbGhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NTY5NzUsImV4cCI6MjExMjQzMjk3NX0.r0XLd75R2yZVOUboIi9aQonUdRqsvRrKTk0krabkHL0";
     const BASE_URL = "https://" + PROJECT_ID + ".supabase.co";
@@ -141,6 +171,13 @@
 
     function openUpload() { document.getElementById('aiWorldModal').style.display = 'flex'; }
     function closeUpload() { document.getElementById('aiWorldModal').style.display = 'none'; }
+    function closeSuno() { document.getElementById('sunoModal').style.display = 'none'; document.getElementById('sunoEmbedContainer').innerHTML = ''; }
+
+    function toggleSourceMode() {
+      const mode = document.getElementById('sourceMode').value;
+      document.getElementById('fileGroup').style.display = mode === 'file' ? 'block' : 'none';
+      document.getElementById('sunoGroup').style.display = mode === 'suno' ? 'block' : 'none';
+    }
 
     async function loadTracks() {
       try {
@@ -162,7 +199,7 @@
       grid.innerHTML = '';
 
       if (filtered.length === 0) {
-        grid.innerHTML = '<p style="color:#94a3b8; font-size:14px; grid-column:1/-1;">Noch keine Releases online – klicke oben auf „+ Track hochladen“, um den ersten Track mit eigenem Cover zu starten!</p>';
+        grid.innerHTML = '<p style="color:#94a3b8; font-size:14px; grid-column:1/-1;">Noch keine Releases online – klicke oben auf „+ Track hochladen“, um den ersten Track zu starten!</p>';
         return;
       }
 
@@ -213,88 +250,20 @@
       const type = document.getElementById('newType').value;
       const proof = document.getElementById('newProof').value.trim();
       const coverFile = document.getElementById('newCoverFile').files[0];
+      const mode = document.getElementById('sourceMode').value;
       const audioFile = document.getElementById('newAudioFile').files[0];
+      const sunoLink = document.getElementById('newSunoUrl').value.trim();
 
       if (type === 'full_ai' && tracks.filter(t => t.artist.toLowerCase() === artist.toLowerCase() && t.production_type === 'full_ai').length >= 2) {
         alert("Limit erreicht! Maximal 2 vollgenerierte KI-Songs pro Künstler."); return;
       }
 
+      if (mode === 'file') {
+        if (!audioFile) { alert("Bitte wähle eine MP3- oder WAV-Datei aus!"); return; }
+        if (audioFile.size > 50 * 1024 * 1024) { alert("Die Audio-Datei ist größer als 50 MB! Bitte lade eine komprimierte MP3 hoch oder nutze den Suno-Link."); return; }
+      } else {
+        if (!sunoLink.startsWith("http")) { alert("Bitte gib einen gültigen Suno-Link (mit https://...) ein!"); return; }
+      }
+
       closeUpload();
-      let audioUrl = audioFile ? URL.createObjectURL(audioFile) : "";
-      let coverUrl = coverFile ? URL.createObjectURL(coverFile) : "";
-
-      if (audioFile && coverFile) {
-        try {
-          const ts = Date.now();
-          const audioName = ts + "_audio_" + audioFile.name.replace(/[^a-zA-Z0-9.]/g, '_');
-          const coverName = ts + "_cover_" + coverFile.name.replace(/[^a-zA-Z0-9.]/g, '_');
-
-          const [upAudio, upCover] = await Promise.all([
-            fetch(BASE_URL + "/storage/v1/object/songs/" + audioName, {
-              method: "POST",
-              headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": audioFile.type || "audio/mpeg" },
-              body: audioFile
-            }),
-            fetch(BASE_URL + "/storage/v1/object/songs/" + coverName, {
-              method: "POST",
-              headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": coverFile.type || "image/jpeg" },
-              body: coverFile
-            })
-          ]);
-
-          if (upAudio.ok && upCover.ok) {
-            audioUrl = BASE_URL + "/storage/v1/object/public/songs/" + audioName;
-            coverUrl = BASE_URL + "/storage/v1/object/public/songs/" + coverName;
-            const dbRes = await fetch(BASE_URL + "/rest/v1/tracks", {
-              method: "POST",
-              headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "return=minimal" },
-              body: JSON.stringify({ title: title, artist: artist, genre: genre, production_type: type, proof: proof, audio_url: audioUrl, cover_url: coverUrl, likes: 0, plays: 0 })
-            });
-            if (!dbRes.ok) {
-              alert("Datenbank-Fehler: " + await dbRes.text());
-            }
-          } else {
-            alert("Speicher-Fehler: Audio=" + upAudio.status + " (" + await upAudio.text() + ") | Cover=" + upCover.status);
-          }
-        } catch (err) { alert("Verbindungsfehler: " + err.message); }
-      }
-
-      tracks.unshift({ id: Date.now(), title: title, artist: artist, genre: genre, production_type: type, proof: proof, audio_url: audioUrl, cover_url: coverUrl, likes: 0, plays: 0 });
-      document.getElementById('uploadForm').reset();
-      renderTracks();
-    }
-
-    async function playTrack(idx) {
-      if (currentIdx === idx) { togglePlay(); return; }
-      currentIdx = idx; const t = tracks[idx];
-      document.getElementById('playerTitle').innerText = t.title;
-      document.getElementById('playerArtist').innerText = t.artist;
-      const pCover = document.getElementById('playerCover');
-      pCover.innerHTML = t.cover_url ? '<img src="' + t.cover_url + '" style="width:100%;height:100%;object-fit:cover;" />' : '🎵';
-
-      if (t.audio_url) {
-        audio.src = t.audio_url;
-        audio.play();
-        document.getElementById('playPauseBtn').innerText = '⏸';
-        t.plays = (t.plays || 0) + 1;
-        renderTracks();
-        if (typeof t.id === 'number' && t.id < 1000000000000) {
-          fetch(BASE_URL + "/rest/v1/tracks?id=eq." + t.id, {
-            method: "PATCH",
-            headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY, "Content-Type": "application/json" },
-            body: JSON.stringify({ plays: t.plays })
-          });
-        }
-      }
-    }
-
-    function togglePlay() { if (currentIdx === -1) { playTrack(0); return; } audio.paused ? (audio.play(), document.getElementById('playPauseBtn').innerText='⏸') : (audio.pause(), document.getElementById('playPauseBtn').innerText='▶'); }
-    function nextTrack() { if (tracks.length > 0) playTrack((currentIdx + 1) % tracks.length); }
-    function prevTrack() { if (tracks.length > 0) playTrack((currentIdx - 1 + tracks.length) % tracks.length); }
-    audio.addEventListener('timeupdate', () => { if (audio.duration) { document.getElementById('progressBar').value = (audio.currentTime / audio.duration) * 100; document.getElementById('currentTime').innerText = Math.floor(audio.currentTime/60)+':'+('0'+Math.floor(audio.currentTime%60)).slice(-2); document.getElementById('durationTime').innerText = Math.floor(audio.duration/60)+':'+('0'+Math.floor(audio.duration%60)).slice(-2); } });
-    function seekAudio() { if (audio.duration) audio.currentTime = (document.getElementById('progressBar').value / 100) * audio.duration; }
-    function changeVolume() { audio.volume = document.getElementById('volumeBar').value; }
-    loadTracks();
-  </script>
-</body>
-</html>
+      let audioUrl = mode === 'suno' ? sunoLink : (audioFile ? URL.createObjectURL(audioFile) : "");
